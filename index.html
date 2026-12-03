@@ -136,7 +136,7 @@ textarea{resize:vertical;min-height:70px}
 .build-left .card h3{margin:0 0 12px;font-family:Lora,serif;font-weight:600;font-size:18px}
 .actionbar{display:flex;gap:8px;flex-wrap:wrap}
 .sel-list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto;padding-right:4px}
-.sel-row{display:grid;grid-template-columns:18px 26px 1fr auto auto;gap:8px;align-items:center;border:1.5px solid #ddd3e3;border-radius:10px;padding:6px 8px;background:#fff;font-size:13px}
+.sel-row{display:grid;grid-template-columns:18px 26px 1fr auto auto auto;gap:8px;align-items:center;border:1.5px solid #ddd3e3;border-radius:10px;padding:6px 8px;background:#fff;font-size:13px}
 .sel-row.drag{opacity:.4}
 .sel-row.over{border-color:var(--lav-d);box-shadow:0 -3px 0 var(--lav-d)}
 .sel-row .handle{cursor:grab;color:#a69bb3;user-select:none}
@@ -256,8 +256,14 @@ pre{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;
 .ncell.shade{background:#ececec}
 .nnum{display:flex;gap:6px;align-items:baseline}
 .nctr{text-align:center}
-.nimgw{flex:0 1 auto;min-height:0;display:flex;justify-content:center;overflow:hidden}
-.nimgw img{max-width:100%;max-height:100%;object-fit:contain;min-height:0}
+.nimgw{flex:0 1 auto;min-height:0;display:flex;justify-content:center;overflow:hidden;margin-top:4px}
+.nimgw img{max-width:100%;max-height:100%;height:auto;object-fit:contain;min-height:0}
+.ncell .nimgw img{height:auto;max-height:100%}
+.ncell .nimgw{flex:1 1 0}
+.npic{padding:6px}
+.npic .nimgw{margin:0}
+.npcap{font-size:.9em;margin-top:4px}
+.imgctl.over,.drop.over{outline:2px dashed var(--lav-d);outline-offset:3px;border-radius:8px}
 .pairrow{display:flex;gap:.22in}
 .pair{flex:1;display:flex;min-width:0}
 .nkey{font-family:Caveat,cursive;color:#1d4fa8;font-size:21px;line-height:1.2;margin-top:4px}
@@ -602,11 +608,11 @@ function renderBuild(){
       </div>
       <div class="card tape" style="--tape:#e3c66b">
         <div class="row" style="margin-bottom:10px"><h3 style="margin:0">On this ${d.type.toLowerCase()} <span class="chip">${d.items.length}</span></h3><span class="grow"></span>
-          <button class="btn sm ghost" data-act="shuffle" ${d.items.length<2?'disabled':''}>Shuffle</button><button class="btn sm ghost danger" data-act="clearItems" ${d.items.length?'':'disabled'}>Clear</button></div>
+          <button class="btn sm" data-act="writeQ" title="Type your own problem and add pictures">+ Write your own</button><button class="btn sm ghost" data-act="shuffle" ${d.items.length<2?'disabled':''}>Shuffle</button><button class="btn sm ghost danger" data-act="clearItems" ${d.items.length?'':'disabled'}>Clear</button></div>
         <div class="sel-list" id="selList">${d.items.map((it,i)=>{const e=QM[it.qid];if(!e)return '';const q=e.q;
           return `<div class="sel-row" draggable="true" data-i="${i}"><span class="handle" title="Drag to reorder">⋮⋮</span><span class="n">${i+1}</span><span class="snip" title="${esc(plain(q.text))}">${esc(plain(q.text))||'<em>(image)</em>'}${q.img?' 🖼':''}</span>
           <select data-act-change="itemSize" data-i="${i}"><option value="half" ${it.size==='half'?'selected':''}>Half</option><option value="full" ${it.size==='full'?'selected':''}>Full</option><option value="tall" ${it.size==='tall'?'selected':''}>Tall</option></select>
-          <button class="x" data-act="rmItem" data-i="${i}" title="Remove">×</button></div>`}).join('')||'<p class="muted" style="margin:0">Nothing yet — add questions below or from your Question Banks.</p>'}</div>
+          <button class="btn sm ghost" style="padding:2px 8px" data-act="editQ" data-id="${q.id}" title="Edit text or add a picture">Edit</button><button class="x" data-act="rmItem" data-i="${i}" title="Remove">×</button></div>`}).join('')||'<p class="muted" style="margin:0">Nothing yet. Click <b>+ Write your own</b>, or add questions below or from your Question Banks.</p>'}</div>
         <p class="muted" style="font-size:12px;margin:8px 0 0">Drag to reorder. Half = two boxes side by side · Full = whole row · Tall = whole row, double height.</p>
       </div>
       <div class="card tape" style="--tape:#86b0d8">
@@ -751,8 +757,27 @@ function render(){
 }
 
 /* ================= guided notes ================= */
+// Images are stored with their shape (h/w) so the page layout knows their height before they load.
+async function imgWithRatio(file){const url=await imageToData(file);let r=.75;try{const im=await loadImg(url);r=im.naturalHeight/im.naturalWidth||r}catch(e){}return {url,r}}
+const getPath=(obj,path)=>path.split('.').reduce((o,k)=>o[k],obj);
+function nImgHTML(o,k='img',def=70){
+  const src=o[k];if(!src)return '';const w=o[k+'W']||def,r=o[k+'R']||.75;
+  return `<div class="nimgw" style="justify-content:${o[k+'Align']||'center'}"><img src="${esc(src)}" style="width:${w}%;aspect-ratio:${(1/r).toFixed(4)}" alt=""></div>`;
+}
+// Editor control for one picture: upload/paste/drag, width slider, alignment, remove
+function imgCtl(path,o,k='img',def=70){
+  const has=!!o[k];
+  return `<div class="imgctl" data-imgp="${path}" data-imgk="${k}">
+    ${has?`<img class="qthumb" src="${esc(o[k])}" alt="">`:''}
+    <div class="row" style="gap:6px;margin-top:4px">
+      <button class="btn sm ${has?'ghost':''}" data-act="nImg" data-p="${path}" data-k="${k}">${has?'Replace picture':'+ Picture'}</button>
+      ${has?`<span class="muted" style="font-size:12px">Size</span><input type="range" min="15" max="100" value="${o[k+'W']||def}" data-np="${path}.${k}W" data-num="1" style="width:90px">
+      <select data-np="${path}.${k}Align" style="width:auto;padding:2px 4px;font-size:12px">${[['flex-start','Left'],['center','Center'],['flex-end','Right']].map(([v,l])=>`<option value="${v}" ${(o[k+'Align']||'center')===v?'selected':''}>${l}</option>`).join('')}</select>
+      <button class="btn sm ghost danger" data-act="nImgRm" data-p="${path}" data-k="${k}">Remove</button>`:'<span class="muted" style="font-size:11.5px">or paste a screenshot / drag a picture here</span>'}
+    </div></div>`;
+}
 const NH={s:1.2,m:1.6,l:2.2,xl:3}; // box heights in inches
-const SEC_LABEL={eq:'Essential question',concept:'Key idea box',text:'Directions',grid:'Problem boxes',pairs:'Side-by-side pairs',box:'Blank notes box',brk:'Page break'};
+const SEC_LABEL={eq:'Essential question',concept:'Key idea box',text:'Directions',grid:'Problem boxes',pairs:'Side-by-side pairs',pic:'Picture',box:'Blank notes box',brk:'Page break'};
 const blankCell=()=>({text:'',answer:'',img:''});
 function newSection(t){
   const s={id:uid(),type:t};
@@ -762,6 +787,7 @@ function newSection(t){
   if(t==='grid')Object.assign(s,{cols:3,height:'m',numbered:true,restart:false,shade:false,cells:[blankCell(),blankCell(),blankCell()]});
   if(t==='pairs')Object.assign(s,{height:'m',pairs:[{left:'',right:'',leftAns:'',rightAns:''},{left:'',right:'',leftAns:'',rightAns:''}]});
   if(t==='box')Object.assign(s,{label:'Notes',height:'m',lined:true});
+  if(t==='pic')Object.assign(s,{img:'',imgW:60,imgAlign:'center',caption:'',framed:false});
   return s;
 }
 const newNote=()=>({id:null,title:'Notes Title',subtitle:'Guided Notes',nameLine:false,dateLine:false,font:'clean',printMode:'student',fill:true,sections:[newSection('eq'),newSection('concept')]});
@@ -804,7 +830,7 @@ function nCell(cell,key,num,extra=''){
   let h=`<div class="ncell ${extra}">`;
   const txt=fmtN(cell.text,key,extra.includes('ctr'));
   h+=num!=null?`<div class="nnum"><span class="qnum">${num}.</span><div style="flex:1;min-width:0">${txt}</div></div>`:txt;
-  if(cell.img)h+=`<div class="nimgw"><img src="${esc(cell.img)}" alt=""></div>`;
+  h+=nImgHTML(cell);
   if(key&&cell.answer)h+=`<div class="nkey">${fmtN(cell.answer,key,true)}</div>`;
   return h+'</div>';
 }
@@ -814,7 +840,7 @@ function noteBlocks(n,key){
   n.sections.forEach(s=>{
     const joinPrev=s.type==='concept'&&(prev==='eq'||prev==='concept');
     if(s.type==='eq')B.push({html:`<div class="nbox"><div class="eqh"><h4>${fmt(s.heading||'')}</h4><div>${fmtN(s.text,key,true)}</div></div></div>`});
-    if(s.type==='concept')(s.rows||[]).forEach((r,i)=>B.push({cont:joinPrev||i>0,html:`<div class="nbox crow"><div class="clabel">${fmt(r.label||'')}</div><div class="cbody">${fmtN(r.text,key)}</div></div>`}));
+    if(s.type==='concept')(s.rows||[]).forEach((r,i)=>B.push({cont:joinPrev||i>0,html:`<div class="nbox crow"><div class="clabel">${fmt(r.label||'')}</div><div class="cbody">${fmtN(r.text,key)}${nImgHTML(r,'img',50)}</div></div>`}));
     if(s.type==='text')B.push({keep:true,html:`<div class="ndir">${fmtN(s.text,key)}</div>`});
     if(s.type==='grid'){
       if(s.restart)num=0;
@@ -831,12 +857,13 @@ function noteBlocks(n,key){
       const h=NH[s.height]||NH.m;
       for(let i=0;i<s.pairs.length;i+=2){
         let html=`<div class="pairrow" style="height:__H__">`;
-        s.pairs.slice(i,i+2).forEach(p=>{html+=`<div class="nbox pair">${nCell({text:p.left,answer:p.leftAns},key,null,'shade ctr')}${nCell({text:p.right,answer:p.rightAns},key,null,'ctr')}</div>`});
+        s.pairs.slice(i,i+2).forEach(p=>{html+=`<div class="nbox pair">${nCell({text:p.left,answer:p.leftAns,img:p.leftImg,imgW:p.leftImgW,imgR:p.leftImgR,imgAlign:p.leftImgAlign},key,null,'shade ctr')}${nCell({text:p.right,answer:p.rightAns,img:p.rightImg,imgW:p.rightImgW,imgR:p.rightImgR,imgAlign:p.rightImgAlign},key,null,'ctr')}</div>`});
         if(i+1>=s.pairs.length)html+='<div class="pair" style="visibility:hidden"></div>';
         B.push({grow:h,html:html+'</div>'});
       }
     }
     if(s.type==='box')B.push({grow:NH[s.height]||NH.m,html:`<div class="nbox nblank ${s.lined?'lined':''}" style="height:__H__">${s.label?`<div class="nblabel">${fmt(s.label)}</div>`:''}</div>`});
+    if(s.type==='pic'&&s.img)B.push({html:`<div class="${s.framed?'nbox ':''}npic">${nImgHTML(s,'img',60)}${s.caption?`<div class="npcap">${fmtN(s.caption,key,true)}</div>`:''}</div>`});
     if(s.type==='brk')B.push({brk:true,html:''});
     prev=s.type;
   });
@@ -863,7 +890,7 @@ function notePagesHTML(n){
     const H=blocks.map((b,i)=>b.brk?0:kids[i+1].offsetHeight+11);
     const pages=[];let cur=[],used=hdrH;
     blocks.forEach((b,i)=>{
-      if(b.brk){if(cur.length){pages.push(cur);cur=[];used=0}return}
+      if(b.brk){if(cur.length){pages.push({bl:cur,used});cur=[];used=0}return}
       let need=H[i];if(b.keep&&blocks[i+1]&&!blocks[i+1].brk)need+=H[i+1];
       if(used+need>PAGE_H&&cur.length){pages.push({bl:cur,used});cur=[];used=0}
       cur.push(b);used+=H[i];
@@ -902,7 +929,7 @@ function secEditor(s,si,total){
   if(s.type==='text')body=`<label class="field"><span>Text</span>${ta(P('text'),s.text,2)}</label>`;
   if(s.type==='concept')body=s.rows.map((r,ri)=>`<div class="subed"><div class="row"><span class="muted" style="font-size:12px;font-weight:600">ROW ${ri+1}</span><span class="grow"></span>${s.rows.length>1?`<button class="x" data-act="nDelRow" data-si="${si}" data-i="${ri}" title="Remove row">×</button>`:''}</div>
       <label class="field"><span>Gray label</span>${inp(`${si}.rows.${ri}.label`,r.label)}</label>
-      <label class="field"><span>Notes (start a line with “- ” for a bullet)</span>${ta(`${si}.rows.${ri}.text`,r.text,4)}</label></div>`).join('')+`<button class="btn sm" data-act="nAddRow" data-si="${si}">+ Add row</button>`;
+      <label class="field"><span>Notes (start a line with “- ” for a bullet)</span>${ta(`${si}.rows.${ri}.text`,r.text,4)}</label>${imgCtl(`${si}.rows.${ri}`,r,'img',50)}</div>`).join('')+`<button class="btn sm" data-act="nAddRow" data-si="${si}">+ Add row</button>`;
   if(s.type==='grid')body=`<div class="row" style="gap:12px;margin-bottom:8px">
       <label class="field" style="margin:0"><span>Boxes per row</span><select data-np="${P('cols')}" data-num="1" data-re="1" style="width:auto">${[1,2,3,4].map(k=>`<option ${+s.cols===k?'selected':''}>${k}</option>`).join('')}</select></label>
       <label class="field" style="margin:0"><span>Box height</span><select data-np="${P('height')}" style="width:auto">${HOPT(s.height)}</select></label></div>
@@ -910,20 +937,22 @@ function secEditor(s,si,total){
       <label class="toggle"><input type="checkbox" data-np="${P('restart')}" ${s.restart?'checked':''}>Start numbering at 1</label>
       <label class="toggle"><input type="checkbox" data-np="${P('shade')}" ${s.shade?'checked':''}>Shade first box in each row</label></div>`+
       s.cells.map((c,ci)=>`<div class="subed"><div class="row"><span class="muted" style="font-size:12px;font-weight:600">BOX ${ci+1}</span><span class="grow"></span>
-        <button class="btn sm ghost" data-act="nCellImg" data-si="${si}" data-i="${ci}">${c.img?'Replace image':'+ Image'}</button>${c.img?`<button class="btn sm ghost danger" data-act="nCellImgRm" data-si="${si}" data-i="${ci}">Remove image</button>`:''}
         <button class="x" data-act="nDelCell" data-si="${si}" data-i="${ci}" title="Remove box">×</button></div>
         ${ta(`${si}.cells.${ci}.text`,c.text,2,'e.g. Solve for $h$.\n$j + h = k$')}
-        ${c.img?`<img class="qthumb" src="${esc(c.img)}" alt="">`:''}
+        ${imgCtl(`${si}.cells.${ci}`,c)}
         <div class="row" style="margin-top:4px"><span class="muted" style="font-size:12px">Key:</span><div class="grow">${inp(`${si}.cells.${ci}.answer`,c.answer,'Answer shown on the answer key')}</div></div></div>`).join('')+
       `<div class="row"><button class="btn sm" data-act="nAddCell" data-si="${si}">+ Add box</button><button class="btn sm ghost" data-act="nAddCell" data-si="${si}" data-n="${s.cols}">+ Add a full row</button></div>`;
   if(s.type==='pairs')body=`<label class="field"><span>Box height</span><select data-np="${P('height')}" style="width:auto">${HOPT(s.height)}</select></label>`+
       s.pairs.map((p,pi)=>`<div class="subed"><div class="row"><span class="muted" style="font-size:12px;font-weight:600">PAIR ${pi+1}</span><span class="grow"></span><button class="x" data-act="nDelPair" data-si="${si}" data-i="${pi}" title="Remove pair">×</button></div>
-        <div class="row" style="align-items:flex-start"><div class="grow"><small class="muted">Left (shaded)</small>${ta(`${si}.pairs.${pi}.left`,p.left,1)}${inp(`${si}.pairs.${pi}.leftAns`,p.leftAns,'Key answer')}</div>
-        <div class="grow"><small class="muted">Right</small>${ta(`${si}.pairs.${pi}.right`,p.right,1)}${inp(`${si}.pairs.${pi}.rightAns`,p.rightAns,'Key answer')}</div></div></div>`).join('')+
+        <div class="row" style="align-items:flex-start"><div class="grow"><small class="muted">Left (shaded)</small>${ta(`${si}.pairs.${pi}.left`,p.left,1)}${inp(`${si}.pairs.${pi}.leftAns`,p.leftAns,'Key answer')}${imgCtl(`${si}.pairs.${pi}`,p,'leftImg')}</div>
+        <div class="grow"><small class="muted">Right</small>${ta(`${si}.pairs.${pi}.right`,p.right,1)}${inp(`${si}.pairs.${pi}.rightAns`,p.rightAns,'Key answer')}${imgCtl(`${si}.pairs.${pi}`,p,'rightImg')}</div></div></div>`).join('')+
       `<button class="btn sm" data-act="nAddPair" data-si="${si}">+ Add pair</button>`;
   if(s.type==='box')body=`<div class="row" style="gap:12px"><label class="field grow" style="margin:0"><span>Label (optional)</span>${inp(P('label'),s.label)}</label>
       <label class="field" style="margin:0"><span>Height</span><select data-np="${P('height')}" style="width:auto">${HOPT(s.height)}</select></label></div>
       <label class="toggle" style="margin-top:8px"><input type="checkbox" data-np="${P('lined')}" ${s.lined?'checked':''}>Lined paper</label>`;
+  if(s.type==='pic')body=`${s.img?'':'<div class="drop" data-act="nImg" data-p="'+si+'" data-k="img" data-imgp="'+si+'" data-imgk="img">Click to upload a picture, drag one here,<br>or click here and <b>paste a screenshot</b> (Ctrl/Cmd+V)</div>'}${s.img?imgCtl(String(si),s,'img',60):''}
+      <label class="field" style="margin-top:8px"><span>Caption (optional)</span>${inp(P('caption'),s.caption,'e.g. Figure 1')}</label>
+      <label class="toggle"><input type="checkbox" data-np="${P('framed')}" ${s.framed?'checked':''}>Put a box around it</label>`;
   if(s.type==='brk')body='<p class="muted" style="margin:0;font-size:13px">Everything after this starts on a new page.</p>';
   return `<div class="sec" id="sec-${s.id}"><div class="sec-h"><b>${SEC_LABEL[s.type]}</b><span class="grow"></span>
     <button class="btn sm ghost" data-act="nMove" data-si="${si}" data-d="-1" ${si===0?'disabled':''} title="Move up">↑</button>
@@ -973,6 +1002,23 @@ function renderNotes(){
   renderNotePreview();
 }
 function setPath(obj,path,val){const k=path.split('.');let o=obj;for(let i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=val}
+
+async function setNoteImg(path,k,f){
+  if(!f||!f.type||!f.type.startsWith('image/'))return toast('That isn’t an image file');
+  const o=getPath(S.noteDraft.sections,path);const {url,r}=await imgWithRatio(f);
+  o[k]=url;o[k+'R']=r;if(!o[k+'W'])o[k+'W']=k==='img'&&o.type==='pic'?60:70;persist();renderNotes();toast('Picture added');
+}
+// Paste a screenshot while typing in a box, or drop a picture onto it
+document.addEventListener('paste',e=>{
+  if(UI.view!=='notes'||$('#modal').classList.contains('on'))return;
+  const it=[...((e.clipboardData||{}).items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;
+  const host=e.target.closest&&e.target.closest('[data-imgp]')||(e.target.closest&&e.target.closest('.subed,.sec')||{querySelector:()=>null}).querySelector('[data-imgp]');
+  if(!host)return toast('Click inside the box you want the picture in, then paste');
+  e.preventDefault();setNoteImg(host.dataset.imgp,host.dataset.imgk,it.getAsFile());
+});
+document.addEventListener('dragover',e=>{const h=e.target.closest&&e.target.closest('#view-notes .subed,#view-notes .sec');if(!h)return;const t=h.querySelector('[data-imgp]');if(!t)return;e.preventDefault();$$('.imgctl.over,.drop.over').forEach(x=>x.classList.remove('over'));t.classList.add('over')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$$('.imgctl.over,.drop.over').forEach(x=>x.classList.remove('over'))});
+document.addEventListener('drop',e=>{const h=e.target.closest&&e.target.closest('#view-notes .subed,#view-notes .sec');if(!h)return;const t=h.querySelector('[data-imgp]');if(!t)return;e.preventDefault();$$('.over').forEach(x=>x.classList.remove('over'));const f=e.dataTransfer.files[0];if(f)setNoteImg(t.dataset.imgp,t.dataset.imgk,f)});
 const NACT={
   nAdd:a=>{const s=newSection(a.dataset.t);S.noteDraft.sections.push(s);persist();renderNotes();const el=$('#sec-'+s.id);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},
   nMove:a=>{const L=S.noteDraft.sections,i=+a.dataset.si,j=i+ +a.dataset.d;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];persist();renderNotes()},
@@ -984,8 +1030,8 @@ const NACT={
   nDelCell:a=>{const s=S.noteDraft.sections[+a.dataset.si];s.cells.splice(+a.dataset.i,1);persist();renderNotes()},
   nAddPair:a=>{S.noteDraft.sections[+a.dataset.si].pairs.push({left:'',right:'',leftAns:'',rightAns:''});persist();renderNotes()},
   nDelPair:a=>{S.noteDraft.sections[+a.dataset.si].pairs.splice(+a.dataset.i,1);persist();renderNotes()},
-  nCellImg:async a=>{const [f]=await pickFile('image/*');if(!f)return;S.noteDraft.sections[+a.dataset.si].cells[+a.dataset.i].img=await imageToData(f);persist();renderNotes()},
-  nCellImgRm:a=>{S.noteDraft.sections[+a.dataset.si].cells[+a.dataset.i].img='';persist();renderNotes()},
+  nImg:async a=>{const [f]=await pickFile('image/*');if(f)setNoteImg(a.dataset.p,a.dataset.k,f)},
+  nImgRm:a=>{const o=getPath(S.noteDraft.sections,a.dataset.p);o[a.dataset.k]='';persist();renderNotes()},
   nPrint:()=>{fitN();if(FRAMED)printFromFrame($('#npages'),S.noteDraft.title);else window.print()},
   nSave:()=>{const c=clone(S.noteDraft);c.id=uid();c.updated=Date.now();S.notes.push(c);S.noteDraft.id=c.id;persist();renderNotes();toast(`Saved a new copy of “${plain(c.title)}”`)},
   nUpdate:()=>{const n=S.noteDraft,i=S.notes.findIndex(x=>x.id===n.id);if(i<0)return NACT.nSave();n.updated=Date.now();S.notes[i]=clone(n);persist();renderNotes();toast(`Updated “${plain(n.title)}”`)},
@@ -1026,7 +1072,7 @@ function ask(title,label,value=''){
 }
 
 let ED=null;
-function editQuestion(q,bankId){
+function editQuestion(q,bankId,onSaved){
   ED={q:clone(q),bankId,isNew:!QM[q.id]};
   const m=openModal(`
     <h3>${ED.isNew?'New question':'Edit question'}</h3>
@@ -1084,7 +1130,7 @@ function editQuestion(q,bankId){
     if(old&&old.b.id===tb.id){const i=tb.questions.findIndex(x=>x.id===ED.q.id);tb.questions[i]=ED.q}
     else{if(old)old.b.questions=old.b.questions.filter(x=>x.id!==ED.q.id);tb.questions.push(ED.q)}
     if(old){S.draft.items.forEach(it=>{if(it.qid===ED.q.id&&old.q.size===it.size)it.size=ED.q.size})}
-    persist();closeModal();toast('Question saved');render();
+    persist();closeModal();toast('Question saved');if(onSaved)onSaved(ED.q);render();
   };
   miniPreview();
   setTimeout(()=>$('#eText').focus(),30);
@@ -1273,7 +1319,7 @@ function importPayload(data){
   });
   (data.tests||[]).forEach(t=>{if(S.tests.some(x=>x.id===t.id))t.id=uid();S.tests.push(t)});
   (data.notes||[]).forEach(t=>{if(S.notes.some(x=>x.id===t.id))t.id=uid();S.notes.push(t)});
-  persist();return {nb,nq,nt:(data.tests||[]).length};
+  persist();return {nb,nq,nt:(data.tests||[]).length,nn:(data.notes||[]).length};
 }
 const ACT={
   go:a=>{UI.view=a.dataset.v;render();window.scrollTo(0,0)},
@@ -1284,9 +1330,14 @@ const ACT={
   exportBank:()=>{const b=curBank();download(b.name.replace(/[^\w\- ]+/g,'').trim()+'.json',JSON.stringify({app:'miranda-test-maker',version:1,banks:[b]}))},
   importBank:async()=>{const [f]=await pickFile('.json,.csv');if(!f)return;
     if(/\.csv$/i.test(f.name)){const b={id:uid(),name:f.name.replace(/\.csv$/i,''),color:BANK_COLORS[S.banks.length%6],questions:[]};S.banks.push(b);UI.bankId=b.id;await csvInto(b,f);return}
-    try{const r=importPayload(JSON.parse(await readText(f)));toast(`Imported ${r.nb} bank(s), ${r.nq} questions`);UI.bankId=S.banks[S.banks.length-1].id;render()}catch(e){toast('That file couldn’t be read as a bank')}},
+    try{const r=importPayload(JSON.parse(await readText(f)));
+      if(!r.nb&&(r.nn||r.nt)){toast(`Imported ${[r.nt?r.nt+' saved test'+(r.nt==1?'':'s'):'',r.nn?r.nn+' guided notes sheet'+(r.nn==1?'':'s'):''].filter(Boolean).join(' and ')}. Find them on the Saved page.`);UI.view='saved';render();return}
+      toast(`Imported ${r.nb} bank(s), ${r.nq} questions`+(r.nn?`, ${r.nn} guided notes`:''));UI.bankId=S.banks[S.banks.length-1].id;render()}catch(e){toast('That file couldn’t be read as a bank')}},
   addQ:()=>editQuestion(newQ({}),UI.bankId),
   editQ:a=>editQuestion(QM[a.dataset.id].q,QM[a.dataset.id].b.id),
+  writeQ:()=>{let b=S.banks.find(x=>x.id===(UI.pBank!=='all'?UI.pBank:UI.bankId))||S.banks[0];
+    if(!b){b={id:uid(),name:'My Questions',color:BANK_COLORS[0],questions:[]};S.banks.push(b);persist()}
+    editQuestion(newQ({}),b.id,q=>{if(!draftHas(q.id))S.draft.items.push({qid:q.id,size:q.size});persist();toast('Added to your '+S.draft.type.toLowerCase())})},
   dupQ:a=>{const e=QM[a.dataset.id];const c=Object.assign(clone(e.q),{id:uid()});e.b.questions.splice(e.b.questions.indexOf(e.q)+1,0,c);persist();render();toast('Duplicated')},
   delQ:async a=>{const id=a.dataset.id;const used=S.tests.filter(t=>t.items.some(i=>i.qid===id)).length;if(!await confirmBox('Delete this question?'+(used?` It’s used in ${used} saved test(s) and will be removed from them.`:''),{ok:'Delete',danger:true}))return;const e=QM[id];e.b.questions=e.b.questions.filter(q=>q.id!==id);S.draft.items=S.draft.items.filter(i=>i.qid!==id);S.tests.forEach(t=>t.items=t.items.filter(i=>i.qid!==id));UI.sel.delete(id);persist();render()},
   sel:a=>{const id=a.dataset.id;UI.sel.has(id)?UI.sel.delete(id):UI.sel.add(id);renderBanks();math($('#view-banks'))},
@@ -1319,7 +1370,7 @@ const ACT={
   syncOff:async()=>{if(!await confirmBox('Stop syncing this computer? Your work stays here and on GitHub. You can reconnect any time.',{ok:'Disconnect'}))return;SYNC.cfg=null;SYNC.sha=null;SYNC.dirty=false;syncSaveCfg();setSync('off');renderHelp()},
   backup:()=>{download(`test-maker-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({app:'miranda-test-maker',version:1,banks:S.banks,tests:S.tests,notes:S.notes}));toast('Backup downloaded')},
   restore:async()=>{const [f]=await pickFile('.json');if(!f)return;try{const data=JSON.parse(await readText(f));const how=await choose('Restore backup','Replace everything here with this backup, or combine it with what you already have?',[{label:'Cancel',value:null,cls:'ghost'},{label:'Combine',value:'merge'},{label:'Replace everything',value:'replace',cls:'danger'}]);if(!how)return;
-    if(how==='replace'){S.banks=[];S.tests=[];S.notes=[];reindex()}const r=importPayload(data);UI.bankId=S.banks[0]&&S.banks[0].id;toast(`Restored ${r.nb} banks, ${r.nq} questions, ${r.nt} saved`);render()}catch(e){toast('That file couldn’t be read as a backup')}},
+    if(how==='replace'){S.banks=[];S.tests=[];S.notes=[];reindex()}const r=importPayload(data);UI.bankId=S.banks[0]&&S.banks[0].id;toast(`Restored ${r.nb} banks, ${r.nq} questions, ${r.nt+(r.nn||0)} saved`);render()}catch(e){toast('That file couldn’t be read as a backup')}},
   csvTemplate:()=>download('question-bank-template.csv','question,answer,size,points,tags,choices,image\n"Solve for $x$: $2x + 3 = 11$",$x = 4$,half,2,solving,,\n"What is the slope of $y = 3x - 1$?",B,half,1,slope,$1$|$3$|$-1$|$0$,\n"Explain how you would solve $\\frac{x}{4} = 7$.",$x = 28$,full,3,solving; reasoning,,\n','text/csv'),
 };
 Object.assign(ACT,NACT);
