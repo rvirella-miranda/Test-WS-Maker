@@ -209,7 +209,8 @@ pre{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;
 .qhead{display:flex;gap:8px;align-items:baseline}
 .qnum{font-family:"Patrick Hand",sans-serif;color:#555;font-size:17px;flex:none}
 .f-clean .qnum{font-family:Poppins;font-size:13px}
-.qtext{flex:1;min-width:0}
+.qtext{flex:1;min-width:0;line-height:1.75}
+.qtext .katex{line-height:1.2}
 .pts{flex:none;font-size:.82em;color:#666}
 .qimgw{display:flex;align-items:flex-start;flex:1 1 0;min-height:0;overflow:hidden}
 .qimgw img{height:auto;max-height:100%;object-fit:contain;object-position:left top;min-height:0}
@@ -299,7 +300,7 @@ pre{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;
   .build{display:block}
   .preview-wrap{position:static}
   #preview,#npreview{border:0;padding:0;background:none;max-height:none;overflow:visible}
-  #pages,#npages{zoom:1!important}
+  #pages,#npages{zoom:1!important;transform:none!important;margin:0!important;width:auto!important}
   #pages .page,#npages .page{margin:0;box-shadow:none;break-after:page;page-break-after:always;height:10.98in}
   #pages .page:last-child,#npages .page:last-child{break-after:auto;page-break-after:auto}
 }
@@ -643,7 +644,11 @@ function renderPreview(){
   $('#pgCount').textContent=`${r.count} page${r.count==1?'':'s'} · ${r.qs} question${r.qs==1?'':'s'}`;
   fitPreview();math(p);
 }
-function fitPreview(){const pv=$('#preview'),p=$('#pages');if(!pv||!p||!pv.clientWidth)return;p.style.zoom=Math.min(1,(pv.clientWidth-32)/816)}
+// Shrink the preview with transform:scale. (CSS zoom makes Safari misplace math fractions and boxes.)
+function scaleBox(pv,p){if(!pv||!p||!pv.clientWidth)return;const avail=pv.clientWidth-30,s=Math.min(1,avail/816);
+  p.style.zoom='';p.style.width='816px';p.style.transformOrigin='top left';p.style.transform=s<1?`scale(${s})`:'';
+  p.style.marginLeft=Math.max(0,(avail-816*s)/2)+'px';p.style.marginBottom=s<1?(-p.offsetHeight*(1-s))+'px':'0px'}
+function fitPreview(){scaleBox($('#preview'),$('#pages'))}
 window.addEventListener('resize',fitPreview);
 
 function wireDrag(){
@@ -916,7 +921,7 @@ function renderNotePreview(){
   p.innerHTML=r.html;math(p);fitN();
   const c=$('#npCount');if(c)c.textContent=`${r.count} page${r.count==1?'':'s'}`;
 }
-function fitN(){const pv=$('#npreview'),p=$('#npages');if(!pv||!p||!pv.clientWidth)return;p.style.zoom=Math.min(1,(pv.clientWidth-32)/816)}
+function fitN(){scaleBox($('#npreview'),$('#npages'))}
 window.addEventListener('resize',fitN);
 
 const HOPT=(v)=>[['s','Short'],['m','Medium'],['l','Tall'],['xl','Extra tall']].map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('');
@@ -1138,7 +1143,9 @@ function editQuestion(q,bankId,onSaved){
 function miniPreview(){
   const q=ED.q, w=q.size==='half'?3.83:7.66, h=q.size==='tall'?5:2.5;
   const box=$('#eMini');if(!box)return;
-  box.innerHTML=`<div class="page f-${S.draft.font}" style="width:${w}in;height:${h}in;padding:0;zoom:${Math.min(1,(box.clientWidth-24)/(w*96))}"><div class="tbl" style="flex:1"><div class="trow" style="flex:1">${cellHTML({q,size:q.size},1,false,S.draft)}</div></div></div>
+  const ms=Math.min(1,(box.clientWidth-24)/(w*96));
+  box.style.height=(h*96*ms+24)+'px';
+  box.innerHTML=`<div class="page f-${S.draft.font}" style="width:${w}in;height:${h}in;padding:0;transform:scale(${ms});transform-origin:top left"><div class="tbl" style="flex:1"><div class="trow" style="flex:1">${cellHTML({q,size:q.size},1,false,S.draft)}</div></div></div>
   ${q.answer?`<p class="muted" style="font-size:12px;margin:8px 0 0">Answer key shows: ${fmt(q.answer)}</p>`:''}`;
   math(box);
 }
