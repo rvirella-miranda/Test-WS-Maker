@@ -494,7 +494,7 @@ function pagesHTML(){
         p.rows.forEach(row=>{out+=`<div class="trow" style="flex:${row.h}">`;row.cells.forEach(c=>{out+=c?cellHTML(c,++n,key,d):'<div class="cell"></div>'});out+='</div>'});
         out+='</div>';
       }
-      if(used<p.cap)out+=`<div style="flex:${p.cap-used}"></div>`;
+      if(used<p.cap&&pi===pages.length-1)out+=`<div style="flex:${p.cap-used}"></div>`;
       out+='</div></div>';
     });
   }
