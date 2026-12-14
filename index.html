@@ -406,7 +406,7 @@ function sortedBanks(){const l=S.banks.slice();if(UI.bankSort==='az')l.sort((a,b
 function allSaved(){return S.tests.concat((S.notes||[]).map(n=>Object.assign({},n,{type:'Guided Notes',_note:true})))}
 function sortedTests(){let l=allSaved();if(UI.testType)l=l.filter(t=>t.type===UI.testType);
   const k={az:(a,b)=>byTitle(a.title,b.title),za:(a,b)=>byTitle(b.title,a.title),newest:(a,b)=>(b.updated||0)-(a.updated||0),oldest:(a,b)=>(a.updated||0)-(b.updated||0)}[UI.testSort]||((a,b)=>byTitle(a.title,b.title));
-  return l.sort((a,b)=>k(a,b)||(b.updated||0)-(a.updated||0))}
+  return l.sort((a,b)=>k(a,b)||byTitle(a.subtitle||'',b.subtitle||'')||(b.updated||0)-(a.updated||0))}
 let QM={};
 function reindex(){QM={};S.banks.forEach(b=>b.questions.forEach(q=>QM[q.id]={q,b}))}
 let saveT;
@@ -676,7 +676,7 @@ function renderSaved(){
   ${!list.length&&total?`<div class="card empty-state" style="margin-top:20px"><div class="serif">No saved ${esc(UI.testType.toLowerCase())}${UI.testType.endsWith('s')?'':'s'} yet.</div></div>`:list.length?`<div class="saved-grid">${list.map((t,i)=>`
     <div class="card saved-card tape" style="--tape:${tapes[i%5]};transform:rotate(${[-.8,.6,-.3,.9][i%4]}deg)">
       <span class="chip ${col[t.type]||''}">${esc(t.type)}</span>
-      <h3>${fmt(t.title)}</h3>
+      <h3>${fmt(t.title)}</h3>${t._note&&t.subtitle?`<div style="font-size:13px;font-weight:600;margin:-4px 0 2px">${fmt(t.subtitle)}</div>`:''}
       <div class="muted" style="font-size:12px">${t._note?`${t.sections.length} section${t.sections.length==1?'':'s'}`:`${t.items.length} questions`} · saved ${new Date(t.updated||Date.now()).toLocaleString([],{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}</div>
       <div class="acts"><button class="btn sm dark" data-act="${t._note?'openNote':'openTest'}" data-id="${t.id}">Open</button><button class="btn sm" data-act="${t._note?'dupNote':'dupTest'}" data-id="${t.id}">Duplicate</button><button class="btn sm ghost danger" data-act="${t._note?'delNote':'delTest'}" data-id="${t.id}">Delete</button></div>
     </div>`).join('')}</div>`:`<div class="card empty-state" style="margin-top:20px"><div class="serif">Nothing saved yet.</div><p>Build something on the Build &amp; Print or Guided Notes page and click <b>Save new copy</b>.</p></div>`}`;
@@ -835,7 +835,7 @@ function nCell(cell,key,num,extra=''){
   let h=`<div class="ncell ${extra}">`;
   const txt=fmtN(cell.text,key,extra.includes('ctr'));
   h+=num!=null?`<div class="nnum"><span class="qnum">${num}.</span><div style="flex:1;min-width:0">${txt}</div></div>`:txt;
-  h+=nImgHTML(cell);
+  h+=key&&cell.keyImg?nImgHTML(cell,'keyImg'):nImgHTML(cell);
   if(key&&cell.answer)h+=`<div class="nkey">${fmtN(cell.answer,key,true)}</div>`;
   return h+'</div>';
 }
@@ -845,7 +845,7 @@ function noteBlocks(n,key){
   n.sections.forEach(s=>{
     const joinPrev=s.type==='concept'&&(prev==='eq'||prev==='concept');
     if(s.type==='eq')B.push({html:`<div class="nbox"><div class="eqh"><h4>${fmt(s.heading||'')}</h4><div>${fmtN(s.text,key,true)}</div></div></div>`});
-    if(s.type==='concept')(s.rows||[]).forEach((r,i)=>B.push({cont:joinPrev||i>0,html:`<div class="nbox crow"><div class="clabel">${fmt(r.label||'')}</div><div class="cbody">${fmtN(r.text,key)}${nImgHTML(r,'img',50)}</div></div>`}));
+    if(s.type==='concept')(s.rows||[]).forEach((r,i)=>B.push({cont:joinPrev||i>0,keep:i===s.rows.length-1,html:`<div class="nbox crow"><div class="clabel">${fmt(r.label||'')}</div><div class="cbody">${fmtN(r.text,key)}${nImgHTML(r,'img',50)}</div></div>`}));
     if(s.type==='text')B.push({keep:true,html:`<div class="ndir">${fmtN(s.text,key)}</div>`});
     if(s.type==='grid'){
       if(s.restart)num=0;
@@ -945,6 +945,7 @@ function secEditor(s,si,total){
         <button class="x" data-act="nDelCell" data-si="${si}" data-i="${ci}" title="Remove box">×</button></div>
         ${ta(`${si}.cells.${ci}.text`,c.text,2,'e.g. Solve for $h$.\n$j + h = k$')}
         ${imgCtl(`${si}.cells.${ci}`,c)}
+        <div class="muted" style="font-size:12px;margin-top:6px">Answer-key picture (optional; shows instead of the picture on the key, e.g. the finished graph):</div>${imgCtl(`${si}.cells.${ci}`,c,'keyImg')}
         <div class="row" style="margin-top:4px"><span class="muted" style="font-size:12px">Key:</span><div class="grow">${inp(`${si}.cells.${ci}.answer`,c.answer,'Answer shown on the answer key')}</div></div></div>`).join('')+
       `<div class="row"><button class="btn sm" data-act="nAddCell" data-si="${si}">+ Add box</button><button class="btn sm ghost" data-act="nAddCell" data-si="${si}" data-n="${s.cols}">+ Add a full row</button></div>`;
   if(s.type==='pairs')body=`<label class="field"><span>Box height</span><select data-np="${P('height')}" style="width:auto">${HOPT(s.height)}</select></label>`+
